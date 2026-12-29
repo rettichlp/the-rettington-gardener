@@ -1,0 +1,16 @@
+services:
+  the-rettington-gardener:
+    build: .
+    image: the-rettington-gardener:latest
+    container_name: the-rettington-gardener
+    restart: unless-stopped
+    init: true
+    environment:
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:?}
+    read_only: true
+    tmpfs: [ /tmp ]
+    cap_drop: [ ALL ]
+    security_opt: [ "no-new-privileges:true" ]
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

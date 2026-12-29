@@ -1,37 +1,14 @@
-# ---------- Stage 1: Build ----------
-FROM maven:3.10-eclipse-temurin-25 AS build
+FROM maven:3-eclipse-temurin-25 AS build
+WORKDIR /src
+COPY pom.xml ./
+RUN mvn -q -B dependency:go-offline
+COPY src src
+RUN mvn -q -B package -DskipTests
 
-WORKDIR /build
-
-# Copy only pom.xml first so Maven dependencies get cached
-# (Docker layer cache: dependencies are only re-downloaded when pom.xml changes)
-COPY pom.xml .
-RUN mvn -B dependency:go-offline
-
-# Copy the rest of the source code and build
-COPY src ./src
-RUN mvn -B clean package -DskipTests
-
-# ---------- Stage 2: Runtime ----------
-FROM eclipse-temurin:25
-
-# Install curl for the healthcheck below
-RUN apt-get update && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Non-root user for better security (the Java process shouldn't run as root)
-RUN useradd --create-home --shell /bin/bash the-rettington-gardener
-
-WORKDIR /workspace
-
-COPY --from=build /build/target/the-rettington-gardener.jar /workspace/the-rettington-gardener.jar
-
-# Fix ownership so the non-root user can execute the file
-RUN chown -R the-rettington-gardener:the-rettington-gardener /workspace
-
-USER the-rettington-gardener
-
-HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=10 \
-    CMD curl -f http://localhost:8080/actuator/health || exit 1
-
-CMD ["java", "-jar", "the-rettington-gardener.jar"]
+FROM eclipse-temurin:25-jre-alpine
+COPY --from=build /src/target/the-rettington-gardener.jar /app.jar
+USER 65534:65534
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=2s \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1
+ENTRYPOINT ["java", "-jar", "/app.jar"]
